@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 
-test.describe("REDLINE Responsive Cinematic Intro", () => {
+test.describe("REDLINE Responsive Cinematic Intro & Background Loop", () => {
   const desktopViewports = [
     { name: "Desktop 1920x1080", width: 1920, height: 1080 },
     { name: "Desktop 1440x900", width: 1440, height: 900 },
@@ -38,6 +38,7 @@ test.describe("REDLINE Responsive Cinematic Intro", () => {
       const intro = page.locator('[data-testid="responsive-intro"]');
       await expect(intro).toBeVisible();
       await expect(intro).toHaveAttribute("data-video-variant", "desktop");
+      await expect(intro).toHaveAttribute("data-intro-phase", "film");
 
       const video = intro.locator("video");
       await expect(video).toHaveAttribute("src", "/videos/redline-desktop-intro.mp4");
@@ -64,7 +65,6 @@ test.describe("REDLINE Responsive Cinematic Intro", () => {
       expect(props.rectWidth).toBe(vp.width);
       expect(props.rectHeight).toBe(vp.height);
 
-      // Verify video actively advances playback
       await expect
         .poll(async () => video.evaluate((el: HTMLVideoElement) => el.currentTime), {
           timeout: 6000,
@@ -126,7 +126,6 @@ test.describe("REDLINE Responsive Cinematic Intro", () => {
       expect(props.rectWidth).toBe(vp.width);
       expect(props.rectHeight).toBe(vp.height);
 
-      // Verify mobile portrait video does not trigger desktop video download
       expect(requestedVideos.some((u) => u.includes("redline-mobile-intro.mp4"))).toBe(true);
       expect(requestedVideos.some((u) => u.includes("redline-desktop-intro.mp4"))).toBe(false);
       expect(failedRequests).toEqual([]);
@@ -145,7 +144,6 @@ test.describe("REDLINE Responsive Cinematic Intro", () => {
       "/videos/redline-mobile-intro.mp4"
     );
 
-    // Rotate device to landscape
     await page.setViewportSize({ width: 844, height: 390 });
     await expect(intro).toHaveAttribute("data-video-variant", "desktop");
     await expect(intro.locator("video")).toHaveAttribute(
@@ -154,14 +152,14 @@ test.describe("REDLINE Responsive Cinematic Intro", () => {
     );
   });
 
-  test("Auto-transitions when video ends, does not restart in session, replays on refresh", async ({
+  test("Keeps video running as dimmed background loop after intro ends and replays Phase 1 on refresh", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1366, height: 768 });
     await page.goto("/");
 
     const intro = page.locator('[data-testid="responsive-intro"]');
-    await expect(intro).toBeVisible();
+    await expect(intro).toHaveAttribute("data-intro-phase", "film");
 
     const video = intro.locator("video");
     await expect
@@ -170,7 +168,6 @@ test.describe("REDLINE Responsive Cinematic Intro", () => {
       })
       .toBeGreaterThanOrEqual(1);
 
-    // Seek near end of intro so natural `ended` event triggers smoothly
     await video.evaluate((el: HTMLVideoElement) => {
       if (Number.isFinite(el.duration) && el.duration > 0.3) {
         el.currentTime = el.duration - 0.15;
@@ -179,46 +176,69 @@ test.describe("REDLINE Responsive Cinematic Intro", () => {
       }
     });
 
-    // Intro should unmount cleanly after fade-out transition
-    await expect(intro).toBeHidden({ timeout: 4000 });
-    await expect(intro).toHaveCount(0);
+    await expect(intro).toHaveAttribute("data-intro-phase", "background", {
+      timeout: 4000,
+    });
+    await expect(page.locator('button:has-text("SKIP INTRO")')).toHaveCount(0);
 
-    // Homepage hero & navigation should be revealed and unlocked
+    // Background video must stay looping and running behind hero content
+    const loopState = await video.evaluate((el: HTMLVideoElement) => ({
+      loop: el.loop,
+      paused: el.paused,
+      muted: el.muted,
+    }));
+    expect(loopState.loop).toBe(true);
+    expect(loopState.paused).toBe(false);
+    expect(loopState.muted).toBe(true);
+
+    // Homepage hero & navigation revealed
     await expect(page.locator("h1")).toBeVisible();
     await expect(page.locator('header nav a:has-text("DROPS")')).toBeVisible();
 
     const overflow = await page.evaluate(() => document.body.style.overflow);
     expect(overflow).toBe("");
 
-    // Navigating sections in same session must NOT restart intro
+    // Scrolling within the same session must keep Phase 2 background mode
     await page.locator("#drops").scrollIntoViewIfNeeded();
     await page.locator("#hero").scrollIntoViewIfNeeded();
-    await expect(page.locator('[data-testid="responsive-intro"]')).toHaveCount(0);
+    await expect(intro).toHaveAttribute("data-intro-phase", "background");
 
-    // Full page refresh MUST replay intro from beginning
+    // Full page refresh replays Phase 1 intro
     await page.reload();
-    await expect(page.locator('[data-testid="responsive-intro"]')).toBeVisible();
+    await expect(page.locator('[data-testid="responsive-intro"]')).toHaveAttribute(
+      "data-intro-phase",
+      "film"
+    );
   });
 
-  test("Escape key skips intro cleanly without blocking navigation", async ({ page }) => {
+  test("Escape key skips intro to background loop cleanly", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/");
 
     const intro = page.locator('[data-testid="responsive-intro"]');
-    await expect(intro).toBeVisible();
     await expect(intro).toHaveAttribute("data-video-variant", "desktop");
+    await expect(intro).toHaveAttribute("data-intro-phase", "film");
 
     await page.keyboard.press("Escape");
-    await expect(intro).toHaveCount(0, { timeout: 3000 });
+    await expect(intro).toHaveAttribute("data-intro-phase", "background", {
+      timeout: 3000,
+    });
     await expect(page.locator("h1")).toContainText(/Darkness Has A Dress Code/i);
+
+    const isLooping = await intro.locator("video").evaluate((el: HTMLVideoElement) => ({
+      loop: el.loop,
+      paused: el.paused,
+    }));
+    expect(isLooping.loop).toBe(true);
+    expect(isLooping.paused).toBe(false);
   });
 
-  test("Respects prefers-reduced-motion by skipping fullscreen intro", async ({ page }) => {
+  test("Respects prefers-reduced-motion by revealing homepage immediately", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/");
 
-    await expect(page.locator('[data-testid="responsive-intro"]')).toHaveCount(0);
+    await expect(page.locator('button:has-text("SKIP INTRO")')).toHaveCount(0);
     await expect(page.locator("h1")).toBeVisible();
   });
 });
