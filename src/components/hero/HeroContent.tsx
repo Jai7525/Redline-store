@@ -13,7 +13,12 @@ export function HeroContent({ isVisible, prefersReducedMotion }: HeroContentProp
   // Only reveal content after video completes and overlay fades.
   // Note: No duplicate logo here because the video itself features the logo!
   return (
-    <div className="relative z-10 flex min-h-dvh flex-col items-center justify-center px-5 text-center sm:px-8">
+    <div
+      aria-hidden={!isVisible && !prefersReducedMotion}
+      className={`relative z-10 flex min-h-dvh flex-col items-center justify-center px-5 text-center sm:px-8 ${
+        isVisible || prefersReducedMotion ? "pointer-events-auto" : "pointer-events-none"
+      }`}
+    >
       <div className="max-w-4xl">
         {/* Main Headline */}
         <motion.h1

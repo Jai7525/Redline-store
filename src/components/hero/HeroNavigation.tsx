@@ -49,7 +49,10 @@ export function HeroNavigation({
           duration: prefersReducedMotion ? 0 : 1.2,
           ease: [0.16, 1, 0.3, 1],
         }}
+        aria-hidden={!isVisible && !prefersReducedMotion}
         className={`fixed top-0 inset-x-0 z-40 transition-colors duration-500 ${
+          isVisible || prefersReducedMotion ? "pointer-events-auto" : "pointer-events-none"
+        } ${
           isScrolled
             ? "border-b border-line bg-background/85 backdrop-blur-md py-4"
             : "bg-gradient-to-b from-background/80 via-background/20 to-transparent py-6 sm:py-8"
