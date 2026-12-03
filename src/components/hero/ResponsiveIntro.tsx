@@ -9,8 +9,10 @@ import {
   useState,
 } from "react";
 
-const DEFAULT_DESKTOP_INTRO = "/videos/redline-desktop-intro.mp4";
-const DEFAULT_MOBILE_INTRO = "/videos/redline-mobile-intro.mp4";
+const DEFAULT_DESKTOP_MP4 = "/videos/redline-desktop-intro.mp4";
+const DEFAULT_DESKTOP_WEBM = "/videos/redline-desktop-intro.webm";
+const DEFAULT_MOBILE_MP4 = "/videos/redline-mobile-intro.mp4";
+const DEFAULT_MOBILE_WEBM = "/videos/redline-mobile-intro.webm";
 
 /**
  * Selects the 9:16 portrait video for mobile devices and portrait tablets
@@ -31,7 +33,9 @@ export interface ResponsiveIntroProps {
   onOpeningEnded?: () => void;
   onPlaybackError?: () => void;
   desktopSrc?: string;
+  desktopWebmSrc?: string;
   mobileSrc?: string;
+  mobileWebmSrc?: string;
 }
 
 export const ResponsiveIntro = forwardRef<
@@ -42,8 +46,10 @@ export const ResponsiveIntro = forwardRef<
     isBackgroundMode,
     onOpeningEnded,
     onPlaybackError,
-    desktopSrc = DEFAULT_DESKTOP_INTRO,
-    mobileSrc = DEFAULT_MOBILE_INTRO,
+    desktopSrc = DEFAULT_DESKTOP_MP4,
+    desktopWebmSrc = DEFAULT_DESKTOP_WEBM,
+    mobileSrc = DEFAULT_MOBILE_MP4,
+    mobileWebmSrc = DEFAULT_MOBILE_WEBM,
   },
   ref
 ) {
@@ -74,7 +80,6 @@ export const ResponsiveIntro = forwardRef<
     video.playsInline = true;
     video.loop = true;
 
-    // If Phase 1 ended or user skipped, ensure continuous muted background playback
     if (video.ended || video.paused || video.currentTime === 0) {
       video.currentTime = 0;
     }
@@ -99,7 +104,7 @@ export const ResponsiveIntro = forwardRef<
     }
   }, [onOpeningEnded, transitionToLoop]);
 
-  // Select strictly one responsive source on the client and listen for orientation changes
+  // Select strictly one responsive source set on the client and listen for orientation changes
   useEffect(() => {
     const mql = window.matchMedia(MOBILE_PORTRAIT_MEDIA_QUERY);
     const syncVariant = (matches: boolean) => {
@@ -118,15 +123,8 @@ export const ResponsiveIntro = forwardRef<
     };
   }, []);
 
-  const activeSrc =
-    videoVariant === "mobile"
-      ? mobileSrc
-      : videoVariant === "desktop"
-      ? desktopSrc
-      : null;
-
   useEffect(() => {
-    if (!activeSrc) return;
+    if (!videoVariant) return;
     const video = videoRef.current;
     if (!video) return;
 
@@ -196,10 +194,6 @@ export const ResponsiveIntro = forwardRef<
       }
     }, 7000);
 
-    if (isOrientationSwitch) {
-      video.load();
-    }
-
     const playPromise = video.play();
     if (playPromise !== undefined) {
       playPromise.catch(() => {
@@ -221,7 +215,10 @@ export const ResponsiveIntro = forwardRef<
         playbackGuardTimerRef.current = null;
       }
     };
-  }, [activeSrc, handlePhaseOneEnd, onPlaybackError]);
+  }, [videoVariant, handlePhaseOneEnd, onPlaybackError]);
+
+  const activeWebmSrc = videoVariant === "mobile" ? mobileWebmSrc : desktopWebmSrc;
+  const activeMp4Src = videoVariant === "mobile" ? mobileSrc : desktopSrc;
 
   return (
     <div
@@ -230,10 +227,10 @@ export const ResponsiveIntro = forwardRef<
       data-intro-phase={isBackgroundMode ? "background" : "film"}
       className="size-full bg-background"
     >
-      {activeSrc && (
+      {videoVariant && (
         <video
+          key={videoVariant}
           ref={videoRef}
-          src={activeSrc}
           autoPlay
           muted
           playsInline
@@ -243,7 +240,10 @@ export const ResponsiveIntro = forwardRef<
           className={`pointer-events-none size-full object-cover object-center select-none transition-opacity duration-500 ease-out ${
             isVideoReady ? "opacity-100" : "opacity-0"
           }`}
-        />
+        >
+          <source src={activeWebmSrc} type="video/webm" />
+          <source src={activeMp4Src} type="video/mp4" />
+        </video>
       )}
     </div>
   );
